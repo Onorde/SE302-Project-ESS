@@ -1,0 +1,44 @@
+<html>
+<body style="font-family: Arial; margin: 14px;">
+<h1>Student Affairs Exam Scheduler - User Manual</h1>
+<p>This program creates an exam schedule from two files: the classrooms with their capacities
+and the attendance lists of the courses. It works without an internet connection.</p>
+
+<h2>1. Getting started</h2>
+<p>Use the toolbar buttons from left to right: Import Classrooms, Import Attendance Lists,
+Exam Period, Generate, and then Save or Export.</p>
+
+<h2>2. Input files</h2>
+<p><b>Classrooms file:</b> one classroom per line, name and capacity separated by a semicolon.</p>
+<pre>Classroom_01;40
+Classroom_02;40</pre>
+<p><b>Attendance lists file:</b> a line with the course code, then a line with the student IDs.</p>
+<pre>CourseCode_01
+['Std_ID_170', 'Std_ID_077', 'Std_ID_097']</pre>
+
+<h2>3. Importing data</h2>
+<p>Choose File &gt; Import Classrooms and File &gt; Import Attendance Lists and select the files.
+If a file has an error, correct it and import it again.</p>
+
+<h2>4. Exam period</h2>
+<p>Choose Schedule &gt; Exam Period Settings and enter the first day, the number of days, the number
+of slots per day, the start time of the first slot, the slot length and the break between slots.</p>
+<p>These two rules are always used:</p>
+<ul>
+<li>A student never has exams in two consecutive slots.</li>
+<li>A student has at most two exams in one day.</li>
+</ul>
+
+<h2>5. Generating and reading the schedule</h2>
+<p>Click Generate (F5). The results are shown in four tabs: By Course, By Student, By Classroom
+and Unscheduled. The Unscheduled tab lists the exams that could not be placed and the reason.</p>
+
+<h2>6. When there is no complete schedule</h2>
+<p>Add more exam days or slots in the Exam Period Settings, or add classrooms to the classrooms
+file, and generate again.</p>
+
+<h2>7. Saving and exporting</h2>
+<p>File &gt; Save Schedule stores the schedule so you can open it later. File &gt; Export Schedule
+writes the schedule to a CSV file that can be opened in a spreadsheet program or printed.</p>
+</body>
+</html>
