@@ -4,41 +4,106 @@
 <p>This program creates an exam schedule from two files: the classrooms with their capacities
 and the attendance lists of the courses. It works without an internet connection.</p>
 
+<p><b>Contents</b></p>
+<ol>
+<li>Getting started</li>
+<li>Input files</li>
+<li>Importing data</li>
+<li>Exam period</li>
+<li>Generating and reading the schedule</li>
+<li>Result status</li>
+<li>When something goes wrong</li>
+<li>Saving and exporting</li>
+<li>Keyboard shortcuts</li>
+</ol>
+
 <h2>1. Getting started</h2>
 <p>Use the toolbar buttons from left to right: Import Classrooms, Import Attendance Lists,
-Exam Period, Generate, and then Save or Export.</p>
+Exam Period, Generate, and then Save or Export. Help can be opened at any time, even before any
+data is loaded.</p>
 
 <h2>2. Input files</h2>
-<p><b>Classrooms file:</b> one classroom per line, name and capacity separated by a semicolon.</p>
+<p>All files are plain text files saved with UTF-8 encoding. Empty lines are ignored and the first
+title line of the sample files (for example "ALL OF THE COURSES IN THE SYSTEM") may stay in the file.</p>
+<p><b>Classrooms file (required):</b> one classroom per line, the classroom name and its capacity
+separated by a semicolon. The capacity must be a positive whole number.</p>
 <pre>Classroom_01;40
 Classroom_02;40</pre>
-<p><b>Attendance lists file:</b> a line with the course code, then a line with the student IDs.</p>
+<p><b>Attendance lists file (required):</b> a line with the course code, then a line with the IDs of
+its students in square brackets. Each ID is written in quotes and the IDs are separated by commas.</p>
 <pre>CourseCode_01
 ['Std_ID_170', 'Std_ID_077', 'Std_ID_097']</pre>
+<p><b>Course list and student list (optional):</b> one course code or one student ID per line.
+If you import them, the program reports students or courses in the attendance lists that are
+missing from these lists, and courses that have no attendance list.</p>
 
 <h2>3. Importing data</h2>
 <p>Choose File &gt; Import Classrooms and File &gt; Import Attendance Lists and select the files.
-If a file has an error, correct it and import it again.</p>
+After each import the program shows how many records were read. If the file has problems, each
+problem is listed with the file name and the line number, for example:</p>
+<pre>AllAttendanceLists.csv, line 14: Std_ID_099 is written more than once in CourseCode_07</pre>
+<p>Correct the file in a text editor or a spreadsheet program and import it again. Importing a new
+file replaces the old data and clears the current schedule. You are asked first if the schedule
+has not been saved.</p>
 
 <h2>4. Exam period</h2>
-<p>Choose Schedule &gt; Exam Period Settings and enter the first day, the number of days, the number
-of slots per day, the start time of the first slot, the slot length and the break between slots.</p>
-<p>These two rules are always used:</p>
+<p>Choose Schedule &gt; Exam Period Settings and enter the first exam day, the number of exam days,
+the number of slots per day, the start time of the first slot, the slot length and the break between
+slots. The slots of one day must end before midnight.</p>
+<p>These two rules are always used and cannot be turned off:</p>
 <ul>
 <li>A student never has exams in two consecutive slots.</li>
 <li>A student has at most two exams in one day.</li>
 </ul>
+<p>You can also choose to spread the exams evenly over the days or to finish them in as few days
+as possible.</p>
 
 <h2>5. Generating and reading the schedule</h2>
-<p>Click Generate (F5). The results are shown in four tabs: By Course, By Student, By Classroom
-and Unscheduled. The Unscheduled tab lists the exams that could not be placed and the reason.</p>
+<p>Click Generate (F5). The results are shown in four tabs:</p>
+<ul>
+<li><b>By Course:</b> date, time and classroom of every exam. Type in the filter box to find a course.
+If a course is split over more than one classroom, every classroom is listed.</li>
+<li><b>By Student:</b> select a student on the left to see only that student's exams.</li>
+<li><b>By Classroom:</b> select a classroom on the left to see its exams and the seats used.</li>
+<li><b>Unscheduled:</b> the exams that could not be placed and the reason.</li>
+</ul>
+<p>Click a column title to sort the table by that column.</p>
 
-<h2>6. When there is no complete schedule</h2>
-<p>Add more exam days or slots in the Exam Period Settings, or add classrooms to the classrooms
-file, and generate again.</p>
+<h2>6. Result status</h2>
+<p>The status bar shows the result of the last generation:</p>
+<ul>
+<li><b>COMPLETE:</b> every exam has a date, a time and enough seats, and all rules are met.</li>
+<li><b>INFEASIBLE:</b> the exams cannot all fit into the exam period with the given classrooms.
+The exams that could not be placed are on the Unscheduled tab.</li>
+<li><b>SEARCH_LIMIT:</b> the program stopped after 60 seconds without finding a complete schedule.
+Add more days or slots and try again.</li>
+</ul>
+<p>An incomplete schedule is never shown as complete.</p>
 
-<h2>7. Saving and exporting</h2>
-<p>File &gt; Save Schedule stores the schedule so you can open it later. File &gt; Export Schedule
-writes the schedule to a CSV file that can be opened in a spreadsheet program or printed.</p>
+<h2>7. When something goes wrong</h2>
+<ul>
+<li>If an import fails, the previous data is kept. Correct the file and import it again.</li>
+<li>If not all exams can be placed, add exam days or slots in the Exam Period Settings, or add
+classrooms to the classrooms file, and generate again.</li>
+<li>For the sample data every pair of courses shares students, so at most two exams fit into one
+day. The 20 sample courses need at least 10 exam days.</li>
+</ul>
+
+<h2>8. Saving and exporting</h2>
+<p>File &gt; Save Schedule stores the imported data, the exam period and the schedule in one .ess
+file, so you can continue later with File &gt; Open Schedule. A damaged or unknown file is not
+opened and the current work is kept.</p>
+<p>File &gt; Export Schedule writes the schedule to a CSV file that can be opened in a spreadsheet
+program, printed or shared. If the schedule is incomplete, you are asked to confirm and the
+unscheduled exams are written to a second CSV file.</p>
+
+<h2>9. Keyboard shortcuts</h2>
+<ul>
+<li>Ctrl+O: Open Schedule</li>
+<li>Ctrl+S: Save Schedule</li>
+<li>Ctrl+E: Export Schedule</li>
+<li>F5: Generate Schedule</li>
+<li>F1: User Manual</li>
+</ul>
 </body>
 </html>

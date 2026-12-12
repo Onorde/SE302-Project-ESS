@@ -1,4 +1,4 @@
-package ess;
+package ess.ui;
 
 import javax.swing.*;
 import java.net.URL;

@@ -1,4 +1,4 @@
-package ess;
+package ess.ui;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;

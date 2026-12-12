@@ -1,5 +1,7 @@
 package ess;
 
+import ess.ui.MainWindow;
+
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 

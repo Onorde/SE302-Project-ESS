@@ -9,7 +9,6 @@ attendance lists of courses.
 ## Team
 
 - Elbim Roksan Deveci
-- Sayra Metin
 - Onur Şahin
 - Abdulhamit Akdağ
 
