@@ -30,7 +30,7 @@ import java.util.Map;
 public class ScheduleStore {
 
     private static final byte[] MAGIC = {'E', 'S', 'S', '1'};
-    private static final int FORMAT_VERSION = 1;
+    private static final int FORMAT_VERSION = 2;
     private static final DateTimeFormatter CSV_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     public record SavedSchedule(
@@ -38,8 +38,18 @@ public class ScheduleStore {
             PeriodSettings periodSettings,
             List<ExamSession> sessions,
             List<Diagnostic> diagnostics,
-            boolean scheduleGenerated
+            boolean scheduleGenerated,
+            Map<String, Integer> examMinutes
     ) {
+        public SavedSchedule(Dataset dataset, PeriodSettings periodSettings, List<ExamSession> sessions,
+                             List<Diagnostic> diagnostics, boolean scheduleGenerated) {
+            this(dataset, periodSettings, sessions, diagnostics, scheduleGenerated, Map.of());
+        }
+
+        public SavedSchedule {
+            examMinutes = Map.copyOf(examMinutes);
+        }
+
         public boolean isComplete() {
             if (!scheduleGenerated) return false;
             List<Diagnostic> errors = diagnostics.stream()
@@ -115,6 +125,11 @@ public class ScheduleStore {
                 out.writeUTF(d.getMessage());
                 out.writeUTF(d.getCourseCode() == null ? "" : d.getCourseCode());
             }
+            out.writeInt(schedule.examMinutes().size());
+            for (var duration : schedule.examMinutes().entrySet()) {
+                out.writeUTF(duration.getKey());
+                out.writeInt(duration.getValue());
+            }
         }
 
         byte[] payload = payloadOut.toByteArray();
@@ -148,7 +163,7 @@ public class ScheduleStore {
 
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            if (version != FORMAT_VERSION) {
+            if (version != 1 && version != FORMAT_VERSION) {
                 throw new IOException("Unsupported .ess version: " + version);
             }
 
@@ -211,11 +226,28 @@ public class ScheduleStore {
                 diagnostics.add(new Diagnostic(sev, code, msg, course.isBlank() ? null : course));
             }
 
-            return new SavedSchedule(dataset, period, sessions, diagnostics, generated);
+            var durations = new LinkedHashMap<String, Integer>();
+            if (version >= 2) {
+                int count = in.readInt();
+                if (count < 0 || count > attendance.size()) throw new IOException("Invalid exam duration count.");
+                for (int i = 0; i < count; i++) {
+                    String course = in.readUTF();
+                    int minutes = in.readInt();
+                    if (!attendance.containsKey(course) || minutes < 1 || minutes > 1439
+                            || durations.putIfAbsent(course, minutes) != null)
+                        throw new IOException("Invalid saved exam duration.");
+                }
+            }
+            return new SavedSchedule(dataset, period, sessions, diagnostics, generated, durations);
         }
     }
 
     public List<ExamSession> extractSessions(OccupiedSlot[][] slots, PeriodSettings period, Map<String, List<String>> attendance) {
+        return extractSessions(slots, period, attendance, Map.of());
+    }
+
+    public List<ExamSession> extractSessions(OccupiedSlot[][] slots, PeriodSettings period,
+                                            Map<String, List<String>> attendance, Map<String, Integer> examMinutes) {
         Map<String, ExamSession> byCourse = new LinkedHashMap<>();
         if (slots == null) return List.of();
 
@@ -235,7 +267,10 @@ public class ScheduleStore {
 
                 roomsByCourse.forEach((courseCode, allocs) -> {
                     int stdCount = attendance.containsKey(courseCode) ? attendance.get(courseCode).size() : 0;
-                    byCourse.put(courseCode, new ExamSession(courseCode, slot, allocs, stdCount));
+                    int minutes = examMinutes.getOrDefault(courseCode, period.getSlotLengthMinutes());
+                    var interval = new Slot(slot.getDayIndex(), slot.getSlotIndex(), slot.getDate(),
+                            slot.getStartTime(), slot.getStartTime().plusMinutes(minutes));
+                    byCourse.putIfAbsent(courseCode, new ExamSession(courseCode, interval, allocs, stdCount));
                 });
             }
         }
@@ -246,8 +281,14 @@ public class ScheduleStore {
                                   List<ExamSession> sessions,
                                   Map<String, List<String>> attendance,
                                   Path unscheduledCsvOrNull) throws IOException {
+        exportScheduleCsv(scheduleCsv, sessions, attendance, unscheduledCsvOrNull, Map.of());
+    }
+
+    public void exportScheduleCsv(Path scheduleCsv, List<ExamSession> sessions,
+                                  Map<String, List<String>> attendance, Path unscheduledCsvOrNull,
+                                  Map<String, String> unplacedReasons) throws IOException {
         List<String> lines = new ArrayList<>();
-        lines.add("Course,Students,Date,Day,Time,Classrooms");
+        lines.add("Course;Students;Date;Day;Time;Classrooms");
 
         Map<String, ExamSession> placedMap = new LinkedHashMap<>();
         for (ExamSession session : sessions) {
@@ -279,7 +320,7 @@ public class ScheduleStore {
             unschedLines.add("Course;Students;Reason");
             attendance.forEach((course, stds) -> {
                 if (!placedMap.containsKey(course)) {
-                    unschedLines.add(escapeCsv(course) + ";" + stds.size() + ";" + escapeCsv("No slot or classroom satisfies the rules"));
+                    unschedLines.add(escapeCsv(course) + ";" + stds.size() + ";" + escapeCsv(unplacedReasons.getOrDefault(course, "No placement recorded")));
                 }
             });
             Path uParent = unscheduledCsvOrNull.getParent();
@@ -289,7 +330,8 @@ public class ScheduleStore {
     }
 
     private static String escapeCsv(String value) {
-        if (value.contains(";") || value.contains("\"") || value.contains("\n")) {
+        if (!value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0) value = "'" + value;
+        if (value.contains("\r") || value.contains(";") || value.contains("\"") || value.contains("\n")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;
