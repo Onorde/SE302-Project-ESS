@@ -1,5 +1,10 @@
 package ess.ui;
 
+import ess.io.DatasetImporter;
+import ess.io.ImportResult;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
@@ -9,6 +14,11 @@ import java.io.File;
 
 public class MainWindow extends JFrame {
 
+    private final DatasetImporter importer = new DatasetImporter();
+    private Map<String, Integer> rooms = Map.of();
+    private Map<String, List<String>> attendance = Map.of();
+    private List<String> courseIds = List.of();
+    private List<String> studentIds = List.of();
     private File classroomFile;
     private File attendanceFile;
 
@@ -69,8 +79,8 @@ public class MainWindow extends JFrame {
 
         importClassrooms.addActionListener(e -> importClassrooms());
         importAttendance.addActionListener(e -> importAttendanceLists());
-        importCourses.addActionListener(e -> notReady("Import Course List"));
-        importStudents.addActionListener(e -> notReady("Import Student List"));
+        importCourses.addActionListener(e -> importIds(true));
+        importStudents.addActionListener(e -> importIds(false));
         open.addActionListener(e -> notReady("Open Schedule"));
         save.addActionListener(e -> notReady("Save Schedule"));
         export.addActionListener(e -> notReady("Export Schedule"));
@@ -149,14 +159,41 @@ public class MainWindow extends JFrame {
         JPanel panel = new JPanel(new BorderLayout());
         JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         filterPanel.add(new JLabel("Filter by course code:"));
-        filterPanel.add(new JTextField(20));
+        JTextField filter = new JTextField(20);
+        filterPanel.add(filter);
+        JTable table = new JTable(courseTable);
+        var sorter = new javax.swing.table.TableRowSorter<>(courseTable);
+        table.setRowSorter(sorter);
+        filter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            private void apply() {
+                String text = java.util.regex.Pattern.quote(filter.getText().trim());
+                sorter.setRowFilter(RowFilter.regexFilter("(?i)" + text, 0));
+            }
+
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { apply(); }
+            public void removeUpdate(javax.swing.event.DocumentEvent e) { apply(); }
+            public void changedUpdate(javax.swing.event.DocumentEvent e) { apply(); }
+        });
         panel.add(filterPanel, BorderLayout.NORTH);
-        panel.add(new JScrollPane(new JTable(courseTable)), BorderLayout.CENTER);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
         return panel;
     }
 
     private JSplitPane createListPanel(String title, DefaultListModel<String> listModel, DefaultTableModel tableModel) {
         JList<String> list = new JList<>(listModel);
+        list.addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting()) return;
+            tableModel.setRowCount(0);
+            String id = list.getSelectedValue();
+            if (id == null) return;
+            if (listModel == studentList) {
+                attendance.forEach((course, students) -> {
+                    if (students.contains(id)) tableModel.addRow(new Object[]{null, null, null, course, null});
+                });
+            } else {
+                statusLabel.setText(" " + id + " | Capacity: " + rooms.get(id));
+            }
+        });
         JPanel left = new JPanel(new BorderLayout());
         left.add(new JLabel(" " + title), BorderLayout.NORTH);
         left.add(new JScrollPane(list), BorderLayout.CENTER);
@@ -186,19 +223,70 @@ public class MainWindow extends JFrame {
         return null;
     }
 
+    private <T> T checked(ImportResult<T> result) throws IOException {
+        if (result.hasProblems()) throw new IOException(messages(result.getProblems()));
+        return result.getData();
+    }
+
+    private String messages(List<?> errors) {
+        return String.join("\n", errors.stream().map(Object::toString).toList());
+    }
+
+    private void showError(String text) {
+        JTextArea details = new JTextArea(text, 8, 55);
+        details.setEditable(false);
+        JOptionPane.showMessageDialog(this, new JScrollPane(details), "Check CSV data", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private boolean referencesValid() {
+        if (attendanceFile == null) return true;
+        var errors = importer.checkReferences(attendance, attendanceFile.getName(), courseIds, studentIds);
+        if (!errors.isEmpty()) showError(messages(errors));
+        return errors.isEmpty();
+    }
+
     private void importClassrooms() {
         File file = chooseCsvFile("Import Classrooms");
-        if (file != null) {
+        if (file == null) return;
+        try {
+            rooms = checked(importer.readClassrooms(file.toPath()));
             classroomFile = file;
+            classroomList.clear();
+            rooms.keySet().forEach(classroomList::addElement);
             updateStatus();
+        } catch (IOException e) {
+            showError(e.getMessage());
         }
     }
 
     private void importAttendanceLists() {
         File file = chooseCsvFile("Import Attendance Lists");
-        if (file != null) {
+        if (file == null) return;
+        try {
+            attendance = checked(importer.readAttendanceLists(file.toPath()));
             attendanceFile = file;
+            courseTable.setRowCount(0);
+            attendance.forEach((course, ids) -> courseTable.addRow(new Object[]{course, ids.size()}));
+            studentList.clear();
+            attendance.values().stream().flatMap(List::stream).distinct().sorted().forEach(studentList::addElement);
             updateStatus();
+            referencesValid();
+        } catch (IOException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void importIds(boolean courses) {
+        File file = chooseCsvFile(courses ? "Import Course List" : "Import Student List");
+        if (file == null) return;
+        try {
+            var ids = checked(importer.readIdList(file.toPath()));
+            if (courses) courseIds = ids;
+            else studentIds = ids;
+            statusLabel.setText(" " + file.getName() + " | " + ids.size() + " IDs loaded");
+            referencesValid();
+        } catch (IOException e) {
+            showError(e.getMessage());
         }
     }
 
@@ -222,7 +310,7 @@ public class MainWindow extends JFrame {
                     "Data missing", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        notReady("Generate Schedule");
+        if (referencesValid()) notReady("Generate Schedule");
     }
 
     private void notReady(String feature) {

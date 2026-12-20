@@ -80,6 +80,23 @@ public class PeriodDialog extends JDialog {
             JOptionPane.showMessageDialog(this, "Please write the time as hh:mm");
             return;
         }
+        try {
+            for (JSpinner field : new JSpinner[]{daysSpinner, slotsSpinner, lengthSpinner, breakSpinner}) {
+                field.commitEdit();
+            }
+            var format = java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")
+                    .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+            java.time.LocalDate.parse(getFirstDay(), format);
+            int start = java.time.LocalTime.parse(getFirstSlot()).toSecondOfDay() / 60;
+            int end = start + getSlotsPerDay() * getSlotLength() + (getSlotsPerDay() - 1) * getBreakLength();
+            if (end >= 24 * 60) {
+                JOptionPane.showMessageDialog(this, "The last exam must end before midnight.");
+                return;
+            }
+        } catch (java.text.ParseException | java.time.DateTimeException e) {
+            JOptionPane.showMessageDialog(this, "Check the date, start time and numeric values.");
+            return;
+        }
         saved = true;
         dispose();
     }
