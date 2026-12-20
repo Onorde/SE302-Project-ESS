@@ -1,11 +1,12 @@
 # v1.0.0 — Milestone 3 Release
 
-## İçerik
-- `ess.domain` paketi (`Course`, `Student`, `Classroom`, `Dataset`, `ExamSession`, `Slot`, `PeriodSettings`, `Diagnostic`)
-- `ScheduleStore`: SHA-256 bütünlük kontrollü `.ess` kaydetme/yükleme ve CSV / unscheduled CSV dışa aktarma
-- `ExamScheduler-1.0.0.jar` ve `run-exam-scheduler.bat`
+## Contents
+- **Domain & Persistence (`ess.domain`, `ess.io`):** `Course`, `Student`, `Classroom`, `Dataset`, `ExamSession`, `Slot`, `PeriodSettings`, and `Diagnostic` classes, plus `ScheduleStore` for SHA-256 integrity-checked `.ess` saving/loading and CSV / unscheduled CSV export.
+- **Scheduling & Controller (`ess.se`, `ess.app`):** `SchedulingEngine` / `ScheduleEngine`, `ConstraintChecker`, workspace controller, and acceptance check workflows.
+- **Import, Validation & UI (`ess.io`, `ess.ui`):** `DatasetImporter`, `ImportProblem`, `ImportResult`, `MainWindow`, `PeriodDialog`, `HelpWindow`, and the `help.html` user manual.
+- **Packaging & Documentation:** `ExamScheduler-1.0.0.jar`, `run-exam-scheduler.bat`, and the GitHub Wiki page.
 
-## Yayın Öncesi Kontrol Listesi
-- [ ] `MainWindow` içindeki `Save Schedule` / `Export Schedule` aksiyonlarını `ScheduleStore` metodlarına bağla.
-- [ ] `sampleData_AllClassroomsAndTheirCapacities.csv` ve `sampleData_AllAttendanceLists.csv` ile 10×4 ve 5×4 senaryolarını doğrula.
-- [ ] Sadece JRE 17 kurulu temiz bir ortamda `run-exam-scheduler.bat` testini al ve ekran görüntüsünü Release ekine koy.
+## Pre-Release Checklist
+- [ ] Verify integration between `MainWindow` actions (`Save Schedule`, `Export Schedule`, and scheduling calls) and the controller / `ScheduleStore`.
+- [ ] Run the 10×4 (`COMPLETE`) and 5×4 (`INFEASIBLE`) scenarios using `sampleData_AllClassroomsAndTheirCapacities.csv` and `sampleData_AllAttendanceLists.csv`.
+- [ ] Test `run-exam-scheduler.bat` on a clean machine with only JRE 17+ installed and attach a screenshot to the release.
