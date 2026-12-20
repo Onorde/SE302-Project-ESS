@@ -10,8 +10,8 @@ public class SchedulingEngine
     private final int slotsPerDay;
 
     // slotDay records the day slotNumber records which slot in that day is occupied
-    record OccupiedSlot(List<String> students, int slotDay, int slotNumber, List<OccupiedClassroom> occupiedClassrooms){}
-    record OccupiedClassroom(String classroomID, int roomSize, String courseCode){}
+    public record OccupiedSlot(List<String> students, int slotDay, int slotNumber, List<OccupiedClassroom> occupiedClassrooms){}
+    public record OccupiedClassroom(String classroomID, int roomSize, String courseCode){}
 
     LinkedHashMap<String, Integer> classrooms;
 
@@ -75,7 +75,7 @@ public class SchedulingEngine
                         
                         for (String student : studentList)
                         {
-                            if (studentExamLimitTracker.get(student) >= 2)
+                            if (studentExamLimitTracker.getOrDefault(student, 0) >= 2)
                             {
                                 studentLimitError = true;
                                 errors.add("A student can not have more than 2 exams in a day");
@@ -153,6 +153,8 @@ public class SchedulingEngine
             }
         }
     }
+
+    public OccupiedSlot[][] getSlots() { return slots; }
 
     // Randomizes the order of the courses in the case that the previous seed was infeasible
     public void GetNewSeed()

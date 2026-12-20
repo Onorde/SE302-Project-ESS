@@ -2,8 +2,16 @@ package ess.ui;
 
 import ess.io.DatasetImporter;
 import ess.io.ImportResult;
+import ess.se.SchedulingEngine;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -28,6 +36,10 @@ public class MainWindow extends JFrame {
     private String firstSlot = "09:00";
     private int slotLength = 120;
     private int breakLength = 30;
+
+    // Generated schedule: course -> {date, day, time, classrooms}; classroom -> rows {date, day, time, course, seats}
+    private Map<String, String[]> placedCourses = new LinkedHashMap<>();
+    private Map<String, List<Object[]>> classroomUse = new LinkedHashMap<>();
 
     private JLabel statusLabel = new JLabel();
     private JTabbedPane tabs = new JTabbedPane();
@@ -188,9 +200,13 @@ public class MainWindow extends JFrame {
             if (id == null) return;
             if (listModel == studentList) {
                 attendance.forEach((course, students) -> {
-                    if (students.contains(id)) tableModel.addRow(new Object[]{null, null, null, course, null});
+                    if (!students.contains(id)) return;
+                    String[] p = placedCourses.get(course);
+                    if (p == null) tableModel.addRow(new Object[]{null, null, null, course, placedCourses.isEmpty() ? null : "Unscheduled"});
+                    else tableModel.addRow(new Object[]{p[0], p[1], p[2], course, p[3]});
                 });
             } else {
+                classroomUse.getOrDefault(id, List.of()).forEach(tableModel::addRow);
                 statusLabel.setText(" " + id + " | Capacity: " + rooms.get(id));
             }
         });
@@ -310,7 +326,78 @@ public class MainWindow extends JFrame {
                     "Data missing", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        if (referencesValid()) notReady("Generate Schedule");
+        if (!referencesValid()) return;
+
+        SchedulingEngine.OccupiedSlot[][] slots;
+        try {
+            slots = runScheduler();
+        } catch (RuntimeException e) {
+            showError("The scheduler stopped with an error:\n" + e);
+            return;
+        }
+        showSchedule(slots);
+    }
+
+    // TEMPORARY: calls the engine directly. Replace the body with the WorkspaceController call when it is ready.
+    private SchedulingEngine.OccupiedSlot[][] runScheduler() {
+        Map<String, List<String>> coursesCopy = new LinkedHashMap<>();
+        attendance.forEach((course, ids) -> coursesCopy.put(course, new ArrayList<>(ids)));
+        SchedulingEngine engine = new SchedulingEngine(numberOfDays, breakLength, slotsPerDay,
+                firstDay, firstSlot, new LinkedHashMap<>(rooms), coursesCopy);
+        engine.RunEngine();
+        return engine.getSlots();
+    }
+
+    // Fills the By Course, By Student, By Classroom and Unscheduled tabs from the engine's slots.
+    private void showSchedule(SchedulingEngine.OccupiedSlot[][] slots) {
+        placedCourses = new LinkedHashMap<>();
+        classroomUse = new LinkedHashMap<>();
+        LocalDate start = LocalDate.parse(firstDay, DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+
+        for (int d = 0; d < slots.length; d++) {
+            for (int s = 0; s < slots[d].length; s++) {
+                SchedulingEngine.OccupiedSlot slot = slots[d][s];
+                if (slot == null || slot.occupiedClassrooms() == null) continue;
+                LocalDate date = start.plusDays(d);
+                String dateText = date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+                String dayText = date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+                LocalTime begin = LocalTime.parse(firstSlot).plusMinutes((long) s * (slotLength + breakLength));
+                String timeText = begin + " - " + begin.plusMinutes(slotLength);
+
+                for (SchedulingEngine.OccupiedClassroom room : slot.occupiedClassrooms()) {
+                    String course = room.courseCode();
+                    String[] p = placedCourses.computeIfAbsent(course,
+                            c -> new String[]{dateText, dayText, timeText, ""});
+                    p[3] = p[3].isEmpty() ? room.classroomID() : p[3] + ", " + room.classroomID();
+                    classroomUse.computeIfAbsent(room.classroomID(), r -> new ArrayList<>())
+                            .add(new Object[]{dateText, dayText, timeText, course, room.roomSize()});
+                }
+            }
+        }
+
+        courseTable.setRowCount(0);
+        unscheduledTable.setRowCount(0);
+        attendance.forEach((course, ids) -> {
+            String[] p = placedCourses.get(course);
+            if (p == null) {
+                courseTable.addRow(new Object[]{course, ids.size(), null, null, null, "Unscheduled"});
+                unscheduledTable.addRow(new Object[]{course, ids.size(), "No slot or classroom satisfies the rules"});
+            } else {
+                courseTable.addRow(new Object[]{course, ids.size(), p[0], p[1], p[2], p[3]});
+            }
+        });
+
+        int unscheduled = unscheduledTable.getRowCount();
+        tabs.setTitleAt(3, "Unscheduled (" + unscheduled + ")");
+        if (unscheduled == 0) {
+            statusLabel.setText(" Schedule generated: all " + attendance.size() + " courses placed.");
+        } else {
+            statusLabel.setText(" " + unscheduled + " of " + attendance.size() + " courses could not be placed.");
+            JOptionPane.showMessageDialog(this,
+                    unscheduled + " course(s) could not be scheduled.\n"
+                            + "Add exam days or slots in Exam Period Settings and generate again.",
+                    "No complete solution", JOptionPane.WARNING_MESSAGE);
+        }
     }
 
     private void notReady(String feature) {
