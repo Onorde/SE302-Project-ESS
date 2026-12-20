@@ -36,10 +36,13 @@ public class MainWindow extends JFrame {
     private String firstSlot = "09:00";
     private int slotLength = 120;
     private int breakLength = 30;
+    private boolean spreadEvenly = false;
+    private boolean finishEarly = false;
 
     // Generated schedule: course -> {date, day, time, classrooms}; classroom -> rows {date, day, time, course, seats}
     private Map<String, String[]> placedCourses = new LinkedHashMap<>();
     private Map<String, List<Object[]>> classroomUse = new LinkedHashMap<>();
+    private boolean scheduleGenerated = false;
 
     private JLabel statusLabel = new JLabel();
     private JTabbedPane tabs = new JTabbedPane();
@@ -51,6 +54,8 @@ public class MainWindow extends JFrame {
 
     private DefaultListModel<String> studentList = new DefaultListModel<>();
     private DefaultListModel<String> classroomList = new DefaultListModel<>();
+    private JList<String> studentSelector;
+    private JList<String> classroomSelector;
 
     public MainWindow() {
         setTitle("Student Affairs Exam Scheduler");
@@ -193,22 +198,11 @@ public class MainWindow extends JFrame {
 
     private JSplitPane createListPanel(String title, DefaultListModel<String> listModel, DefaultTableModel tableModel) {
         JList<String> list = new JList<>(listModel);
+        if (listModel == studentList) studentSelector = list;
+        else classroomSelector = list;
         list.addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) return;
-            tableModel.setRowCount(0);
-            String id = list.getSelectedValue();
-            if (id == null) return;
-            if (listModel == studentList) {
-                attendance.forEach((course, students) -> {
-                    if (!students.contains(id)) return;
-                    String[] p = placedCourses.get(course);
-                    if (p == null) tableModel.addRow(new Object[]{null, null, null, course, placedCourses.isEmpty() ? null : "Unscheduled"});
-                    else tableModel.addRow(new Object[]{p[0], p[1], p[2], course, p[3]});
-                });
-            } else {
-                classroomUse.getOrDefault(id, List.of()).forEach(tableModel::addRow);
-                statusLabel.setText(" " + id + " | Capacity: " + rooms.get(id));
-            }
+            refreshDetailTable(list, listModel, tableModel);
         });
         JPanel left = new JPanel(new BorderLayout());
         left.add(new JLabel(" " + title), BorderLayout.NORTH);
@@ -217,6 +211,24 @@ public class MainWindow extends JFrame {
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JScrollPane(new JTable(tableModel)));
         splitPane.setDividerLocation(200);
         return splitPane;
+    }
+
+    private void refreshDetailTable(JList<String> list, DefaultListModel<String> listModel, DefaultTableModel tableModel) {
+        if (list == null) return;
+        tableModel.setRowCount(0);
+        String id = list.getSelectedValue();
+        if (id == null) return;
+        if (listModel == studentList) {
+            attendance.forEach((course, students) -> {
+                if (!students.contains(id)) return;
+                String[] p = placedCourses.get(course);
+                if (p == null) tableModel.addRow(new Object[]{null, null, null, course, scheduleGenerated ? "Unscheduled" : null});
+                else tableModel.addRow(new Object[]{p[0], p[1], p[2], course, p[3]});
+            });
+        } else {
+            classroomUse.getOrDefault(id, List.of()).forEach(tableModel::addRow);
+            statusLabel.setText(" " + id + " | Capacity: " + rooms.get(id));
+        }
     }
 
     private DefaultTableModel createTable(String... columns) {
@@ -261,6 +273,18 @@ public class MainWindow extends JFrame {
         return errors.isEmpty();
     }
 
+    private void clearSchedule() {
+        scheduleGenerated = false;
+        placedCourses.clear();
+        classroomUse.clear();
+        unscheduledTable.setRowCount(0);
+        tabs.setTitleAt(3, "Unscheduled (0)");
+        courseTable.setRowCount(0);
+        attendance.forEach((course, ids) -> courseTable.addRow(new Object[]{course, ids.size()}));
+        refreshDetailTable(studentSelector, studentList, studentTable);
+        if (classroomSelector != null) classroomTable.setRowCount(0);
+    }
+
     private void importClassrooms() {
         File file = chooseCsvFile("Import Classrooms");
         if (file == null) return;
@@ -269,6 +293,7 @@ public class MainWindow extends JFrame {
             classroomFile = file;
             classroomList.clear();
             rooms.keySet().forEach(classroomList::addElement);
+            clearSchedule();
             updateStatus();
         } catch (IOException e) {
             showError(e.getMessage());
@@ -281,10 +306,9 @@ public class MainWindow extends JFrame {
         try {
             attendance = checked(importer.readAttendanceLists(file.toPath()));
             attendanceFile = file;
-            courseTable.setRowCount(0);
-            attendance.forEach((course, ids) -> courseTable.addRow(new Object[]{course, ids.size()}));
             studentList.clear();
             attendance.values().stream().flatMap(List::stream).distinct().sorted().forEach(studentList::addElement);
+            clearSchedule();
             updateStatus();
             referencesValid();
         } catch (IOException e) {
@@ -299,6 +323,7 @@ public class MainWindow extends JFrame {
             var ids = checked(importer.readIdList(file.toPath()));
             if (courses) courseIds = ids;
             else studentIds = ids;
+            clearSchedule();
             statusLabel.setText(" " + file.getName() + " | " + ids.size() + " IDs loaded");
             referencesValid();
         } catch (IOException e) {
@@ -307,7 +332,8 @@ public class MainWindow extends JFrame {
     }
 
     private void openPeriodSettings() {
-        PeriodDialog dialog = new PeriodDialog(this, firstDay, numberOfDays, slotsPerDay, firstSlot, slotLength, breakLength);
+        PeriodDialog dialog = new PeriodDialog(this, firstDay, numberOfDays, slotsPerDay, firstSlot, slotLength, breakLength,
+                spreadEvenly, finishEarly);
         dialog.setVisible(true);
         if (dialog.isSaved()) {
             firstDay = dialog.getFirstDay();
@@ -316,6 +342,9 @@ public class MainWindow extends JFrame {
             firstSlot = dialog.getFirstSlot();
             slotLength = dialog.getSlotLength();
             breakLength = dialog.getBreakLength();
+            spreadEvenly = dialog.isSpreadEvenly();
+            finishEarly = dialog.isFinishEarly();
+            clearSchedule();
             updateStatus();
         }
     }
@@ -344,12 +373,28 @@ public class MainWindow extends JFrame {
         attendance.forEach((course, ids) -> coursesCopy.put(course, new ArrayList<>(ids)));
         SchedulingEngine engine = new SchedulingEngine(numberOfDays, breakLength, slotsPerDay,
                 firstDay, firstSlot, new LinkedHashMap<>(rooms), coursesCopy);
-        engine.RunEngine();
-        return engine.getSlots();
+        engine.setSpreadEvenly(spreadEvenly);
+
+        if (scheduleGenerated) engine.GetNewSeed();
+
+        SchedulingEngine.OccupiedSlot[][] bestSlots = null;
+        int bestUnassigned = Integer.MAX_VALUE;
+        for (int attempt = 0; attempt < 50; attempt++) {
+            if (attempt > 0) engine.GetNewSeed();
+            engine.RunEngine();
+            int unassigned = engine.getUnassignedCourses().size();
+            if (unassigned < bestUnassigned) {
+                bestUnassigned = unassigned;
+                bestSlots = engine.getSlots();
+            }
+            if (engine.isComplete()) break;
+        }
+        return bestSlots;
     }
 
     // Fills the By Course, By Student, By Classroom and Unscheduled tabs from the engine's slots.
     private void showSchedule(SchedulingEngine.OccupiedSlot[][] slots) {
+        scheduleGenerated = true;
         placedCourses = new LinkedHashMap<>();
         classroomUse = new LinkedHashMap<>();
         LocalDate start = LocalDate.parse(firstDay, DateTimeFormatter.ofPattern("dd.MM.yyyy"));
@@ -364,14 +409,22 @@ public class MainWindow extends JFrame {
                 LocalTime begin = LocalTime.parse(firstSlot).plusMinutes((long) s * (slotLength + breakLength));
                 String timeText = begin + " - " + begin.plusMinutes(slotLength);
 
+                Map<String, List<SchedulingEngine.OccupiedClassroom>> byCourse = new LinkedHashMap<>();
                 for (SchedulingEngine.OccupiedClassroom room : slot.occupiedClassrooms()) {
-                    String course = room.courseCode();
-                    String[] p = placedCourses.computeIfAbsent(course,
-                            c -> new String[]{dateText, dayText, timeText, ""});
-                    p[3] = p[3].isEmpty() ? room.classroomID() : p[3] + ", " + room.classroomID();
+                    byCourse.computeIfAbsent(room.courseCode(), c -> new ArrayList<>()).add(room);
+                    Integer cap = rooms.get(room.classroomID());
+                    String seatsText = cap == null ? String.valueOf(room.roomSize()) : room.roomSize() + " / " + cap;
                     classroomUse.computeIfAbsent(room.classroomID(), r -> new ArrayList<>())
-                            .add(new Object[]{dateText, dayText, timeText, course, room.roomSize()});
+                            .add(new Object[]{dateText, dayText, timeText, room.courseCode(), seatsText});
                 }
+
+                byCourse.forEach((course, assignedRooms) -> {
+                    boolean split = assignedRooms.size() > 1;
+                    String roomText = String.join(", ", assignedRooms.stream()
+                            .map(r -> split ? r.classroomID() + " (" + r.roomSize() + ")" : r.classroomID())
+                            .toList());
+                    placedCourses.put(course, new String[]{dateText, dayText, timeText, roomText});
+                });
             }
         }
 
@@ -387,12 +440,15 @@ public class MainWindow extends JFrame {
             }
         });
 
+        refreshDetailTable(studentSelector, studentList, studentTable);
+        refreshDetailTable(classroomSelector, classroomList, classroomTable);
+
         int unscheduled = unscheduledTable.getRowCount();
         tabs.setTitleAt(3, "Unscheduled (" + unscheduled + ")");
         if (unscheduled == 0) {
-            statusLabel.setText(" Schedule generated: all " + attendance.size() + " courses placed.");
+            statusLabel.setText(" COMPLETE: all " + attendance.size() + " courses scheduled.");
         } else {
-            statusLabel.setText(" " + unscheduled + " of " + attendance.size() + " courses could not be placed.");
+            statusLabel.setText(" INFEASIBLE: " + unscheduled + " of " + attendance.size() + " courses could not be scheduled.");
             JOptionPane.showMessageDialog(this,
                     unscheduled + " course(s) could not be scheduled.\n"
                             + "Add exam days or slots in Exam Period Settings and generate again.",

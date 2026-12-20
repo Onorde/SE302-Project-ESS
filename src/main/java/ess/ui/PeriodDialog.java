@@ -11,10 +11,17 @@ public class PeriodDialog extends JDialog {
     private JTextField firstSlotField = new JTextField(5);
     private JSpinner lengthSpinner = new JSpinner(new SpinnerNumberModel(120, 30, 300, 15));
     private JSpinner breakSpinner = new JSpinner(new SpinnerNumberModel(30, 0, 120, 5));
+    private JCheckBox spreadCheck = new JCheckBox("Spread exams evenly over the exam days");
+    private JCheckBox earlyCheck = new JCheckBox("Finish the exams in as few days as possible");
 
     private boolean saved = false;
 
     public PeriodDialog(JFrame owner, String firstDay, int days, int slots, String firstSlot, int length, int breakTime) {
+        this(owner, firstDay, days, slots, firstSlot, length, breakTime, false, false);
+    }
+
+    public PeriodDialog(JFrame owner, String firstDay, int days, int slots, String firstSlot, int length, int breakTime,
+                        boolean spreadEvenly, boolean finishEarly) {
         super(owner, "Exam Period Settings", true);
 
         firstDayField.setText(firstDay);
@@ -23,6 +30,15 @@ public class PeriodDialog extends JDialog {
         firstSlotField.setText(firstSlot);
         lengthSpinner.setValue(length);
         breakSpinner.setValue(breakTime);
+        spreadCheck.setSelected(spreadEvenly);
+        earlyCheck.setSelected(!spreadEvenly && finishEarly);
+
+        spreadCheck.addActionListener(e -> {
+            if (spreadCheck.isSelected()) earlyCheck.setSelected(false);
+        });
+        earlyCheck.addActionListener(e -> {
+            if (earlyCheck.isSelected()) spreadCheck.setSelected(false);
+        });
 
         JPanel periodPanel = new JPanel(new GridLayout(6, 2, 8, 8));
         periodPanel.setBorder(BorderFactory.createTitledBorder("Exam period"));
@@ -48,8 +64,8 @@ public class PeriodDialog extends JDialog {
         rulesPanel.setBorder(BorderFactory.createTitledBorder("Scheduling rules"));
         rulesPanel.add(rule1);
         rulesPanel.add(rule2);
-        rulesPanel.add(new JCheckBox("Spread exams evenly over the exam days"));
-        rulesPanel.add(new JCheckBox("Finish the exams in as few days as possible"));
+        rulesPanel.add(spreadCheck);
+        rulesPanel.add(earlyCheck);
 
         JButton okButton = new JButton("OK");
         JButton cancelButton = new JButton("Cancel");
@@ -127,5 +143,13 @@ public class PeriodDialog extends JDialog {
 
     public int getBreakLength() {
         return (Integer) breakSpinner.getValue();
+    }
+
+    public boolean isSpreadEvenly() {
+        return spreadCheck.isSelected();
+    }
+
+    public boolean isFinishEarly() {
+        return earlyCheck.isSelected();
     }
 }

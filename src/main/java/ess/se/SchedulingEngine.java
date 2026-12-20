@@ -21,6 +21,7 @@ public class SchedulingEngine
     // [Days][slots per day] !! BOTH COUNT FROM ZERO
     private OccupiedSlot[][] slots;
     boolean schedulingNormal = true;
+    private boolean spreadEvenly = false;
     
     public List<String> errors = new ArrayList<>();
 
@@ -41,120 +42,164 @@ public class SchedulingEngine
         ));
 
 
-        allCourses = courses;
-        unassignedCourses = courses;
-        
+        allCourses = new LinkedHashMap<>();
+        courses.forEach((course, students) -> allCourses.put(course, new ArrayList<>(students)));
+        unassignedCourses = new LinkedHashMap<>(allCourses);
+
         slots = new OccupiedSlot[numberOfDays][slotsPerDay];
     }
 
 
+    public void setSpreadEvenly(boolean spreadEvenly)
+    {
+        this.spreadEvenly = spreadEvenly;
+    }
+
     public void RunEngine()
     {
-        if (schedulingNormal)
+        if (!schedulingNormal) return;
+
+        errors.clear();
+        slots = new OccupiedSlot[numberOfDays][slotsPerDay];
+        unassignedCourses = new LinkedHashMap<>(allCourses);
+
+        List<Map<String, Integer>> dailyExamTrackers = new ArrayList<>(numberOfDays);
+        for (int i = 0; i < numberOfDays; i++)
         {
-            
+            dailyExamTrackers.add(new HashMap<>());
+        }
+
+        if (spreadEvenly)
+        {
+            for (int j = 0; j < slotsPerDay; j++)
+            {
+                for (int i = 0; i < numberOfDays; i++)
+                {
+                    fillSlot(i, j, dailyExamTrackers.get(i));
+                }
+            }
+        }
+        else
+        {
             for (int i = 0; i < numberOfDays; i++)
             {
-                HashMap<String, Integer> studentExamLimitTracker = new HashMap<>();
-                List<String> prevSlotsStudents = new ArrayList<>();
-                int currentSlot = 0;
                 for (int j = 0; j < slotsPerDay; j++)
                 {
-                    LinkedHashMap<String, Integer> emptyClassrooms = classrooms;
-                    List<OccupiedClassroom> occupiedClassrooms = new ArrayList<>();
-
-
-                    for (Map.Entry<String, List<String>> entry : unassignedCourses.entrySet())
-                    {
-                        boolean studentLimitError = false;
-                        boolean sizeErrorAtCurrentCourse = false;
-                        boolean concurrencyError = false;
-                        String courseID = entry.getKey();
-                        List<String> studentList = entry.getValue();
-                        int classSize = studentList.size();
-                        
-                        for (String student : studentList)
-                        {
-                            if (studentExamLimitTracker.getOrDefault(student, 0) >= 2)
-                            {
-                                studentLimitError = true;
-                                errors.add("A student can not have more than 2 exams in a day");
-                                break;
-                            }
-                        }
-
-                        
-                        for (int k = 0; k < emptyClassrooms.size(); k++) 
-                        {
-                            Map.Entry<String, Integer> classroom = emptyClassrooms.entrySet().stream().skip(k).findFirst().orElse(null);
-                            int roomSize = classroom.getValue();
-                            
-                            if (roomSize < classSize)
-                            {
-                                classSize = classSize - roomSize;
-                                occupiedClassrooms.add(new OccupiedClassroom(classroom.getKey(), roomSize, courseID));
-                                emptyClassrooms.remove(classroom.getKey());
-                            }
-                            int counter = k;
-                            while (k == emptyClassrooms.size() - 1) 
-                            {
-                                
-                                Map.Entry<String, Integer> classroomReversed = emptyClassrooms.reversed().entrySet().stream().skip(counter).findFirst().orElse(null);
-                                roomSize = classroomReversed.getValue();
-                                
-                                if (roomSize > classSize)
-                                {
-                                    classSize = classSize - roomSize;
-                                    occupiedClassrooms.add(new OccupiedClassroom(classroom.getKey(), roomSize, courseID));
-                                    emptyClassrooms.remove(classroom.getKey());
-                                }
-                                
-                                counter = counter - 1;
-                                
-                                if (counter == 0)
-                                {
-                                    sizeErrorAtCurrentCourse = true;
-                                    errors.add("Not enough room size for course");
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (currentSlot != 0)
-                            for (String student : slots[i][currentSlot - 1].students)
-                            {
-
-                                if (studentList.contains(student))
-                                {
-                                    errors.add("A student must have at least 1 time slot of break between exams");
-                                    concurrencyError = true;
-                                }
-                                    
-                            }
-                        
-                        if (!studentLimitError && !sizeErrorAtCurrentCourse && !concurrencyError)
-                        {
-                            for (String student : studentList)
-                            {
-                                if (studentExamLimitTracker.containsKey(student)) 
-                                    studentExamLimitTracker.replace(student, studentExamLimitTracker.get(student) + 1);
-                                else 
-                                    studentExamLimitTracker.put(student, 1);
-                                
-                                prevSlotsStudents.add(student);
-                            }
-                        }
-                    }
-                    
-                    slots[i][currentSlot] = new OccupiedSlot(prevSlotsStudents, i, currentSlot, occupiedClassrooms);
-                    
-                    currentSlot = currentSlot + 1;
+                    fillSlot(i, j, dailyExamTrackers.get(i));
                 }
             }
         }
     }
 
+    private void fillSlot(int dayIndex, int slotIndex, Map<String, Integer> studentExamLimitTracker)
+    {
+        LinkedHashMap<String, Integer> emptyClassrooms = new LinkedHashMap<>(classrooms);
+        List<OccupiedClassroom> occupiedClassrooms = new ArrayList<>();
+        Set<String> currentSlotStudents = new HashSet<>();
+        Set<String> prevSlotStudents = (slotIndex > 0 && slots[dayIndex][slotIndex - 1] != null)
+                ? new HashSet<>(slots[dayIndex][slotIndex - 1].students())
+                : Set.of();
+
+        Iterator<Map.Entry<String, List<String>>> iterator = unassignedCourses.entrySet().iterator();
+        while (iterator.hasNext())
+        {
+            Map.Entry<String, List<String>> entry = iterator.next();
+            String courseID = entry.getKey();
+            List<String> studentList = entry.getValue();
+
+            boolean conflict = false;
+            for (String student : studentList)
+            {
+                if (studentExamLimitTracker.getOrDefault(student, 0) >= 2)
+                {
+                    errors.add("A student can not have more than 2 exams in a day");
+                    conflict = true;
+                    break;
+                }
+                if (currentSlotStudents.contains(student))
+                {
+                    errors.add("A student can not have two exams in the same slot");
+                    conflict = true;
+                    break;
+                }
+                if (prevSlotStudents.contains(student))
+                {
+                    errors.add("A student must have at least 1 time slot of break between exams");
+                    conflict = true;
+                    break;
+                }
+            }
+            if (conflict) continue;
+
+            List<Map.Entry<String, Integer>> chosenRooms = selectClassrooms(emptyClassrooms, studentList.size());
+            if (chosenRooms == null)
+            {
+                errors.add("Not enough room size for course");
+                continue;
+            }
+
+            int remainingStudents = studentList.size();
+            for (Map.Entry<String, Integer> room : chosenRooms)
+            {
+                int seatsAssigned = Math.min(room.getValue(), remainingStudents);
+                remainingStudents -= seatsAssigned;
+                occupiedClassrooms.add(new OccupiedClassroom(room.getKey(), seatsAssigned, courseID));
+                emptyClassrooms.remove(room.getKey());
+            }
+            for (String student : studentList)
+            {
+                studentExamLimitTracker.merge(student, 1, Integer::sum);
+                currentSlotStudents.add(student);
+            }
+            iterator.remove();
+        }
+
+        slots[dayIndex][slotIndex] = new OccupiedSlot(new ArrayList<>(currentSlotStudents), dayIndex, slotIndex, occupiedClassrooms);
+    }
+
+    private List<Map.Entry<String, Integer>> selectClassrooms(LinkedHashMap<String, Integer> emptyClassrooms, int requiredSeats)
+    {
+        if (requiredSeats <= 0) return List.of();
+        int totalAvailable = emptyClassrooms.values().stream().mapToInt(Integer::intValue).sum();
+        if (totalAvailable < requiredSeats) return null;
+
+        List<Map.Entry<String, Integer>> remaining = new ArrayList<>(emptyClassrooms.entrySet());
+        List<Map.Entry<String, Integer>> selected = new ArrayList<>();
+        int left = requiredSeats;
+
+        while (left > 0 && !remaining.isEmpty())
+        {
+            // Find the smallest room that can fit all remaining students (remaining is sorted largest to smallest)
+            Map.Entry<String, Integer> bestSingle = null;
+            for (int idx = remaining.size() - 1; idx >= 0; idx--)
+            {
+                if (remaining.get(idx).getValue() >= left)
+                {
+                    bestSingle = remaining.remove(idx);
+                    break;
+                }
+            }
+            if (bestSingle != null)
+            {
+                selected.add(bestSingle);
+                left -= bestSingle.getValue();
+            }
+            else
+            {
+                // Otherwise take the largest available room
+                Map.Entry<String, Integer> largest = remaining.remove(0);
+                selected.add(largest);
+                left -= largest.getValue();
+            }
+        }
+        return left <= 0 ? selected : null;
+    }
+
     public OccupiedSlot[][] getSlots() { return slots; }
+
+    public Map<String, List<String>> getUnassignedCourses() { return Collections.unmodifiableMap(unassignedCourses); }
+
+    public boolean isComplete() { return unassignedCourses.isEmpty(); }
 
     // Randomizes the order of the courses in the case that the previous seed was infeasible
     public void GetNewSeed()
@@ -168,6 +213,6 @@ public class SchedulingEngine
         for (Map.Entry<String, List<String>> entry : originalSeed)
             allCourses.put(entry.getKey(), entry.getValue());
 
-        unassignedCourses = allCourses;
+        unassignedCourses = new LinkedHashMap<>(allCourses);
     }
 }

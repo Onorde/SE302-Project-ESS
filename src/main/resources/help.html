@@ -43,8 +43,8 @@ After each import the program shows how many records were read. If the file has 
 problem is listed with the file name and the line number, for example:</p>
 <pre>AllAttendanceLists.csv, line 14: Std_ID_099 is written more than once in CourseCode_07</pre>
 <p>Correct the file in a text editor or a spreadsheet program and import it again. Importing a new
-file replaces the old data and clears the current schedule. You are asked first if the schedule
-has not been saved.</p>
+file replaces the old data and clears the current schedule. If the new file has errors, the previous
+data and schedule are kept.</p>
 
 <h2>4. Exam period</h2>
 <p>Choose Schedule &gt; Exam Period Settings and enter the first exam day, the number of exam days,
@@ -73,10 +73,8 @@ If a course is split over more than one classroom, every classroom is listed.</l
 <p>The status bar shows the result of the last generation:</p>
 <ul>
 <li><b>COMPLETE:</b> every exam has a date, a time and enough seats, and all rules are met.</li>
-<li><b>INFEASIBLE:</b> the exams cannot all fit into the exam period with the given classrooms.
-The exams that could not be placed are on the Unscheduled tab.</li>
-<li><b>SEARCH_LIMIT:</b> the program stopped after 60 seconds without finding a complete schedule.
-Add more days or slots and try again.</li>
+<li><b>INFEASIBLE:</b> not all exams could fit into the exam period with the given classrooms.
+The exams that could not be placed are listed on the Unscheduled tab.</li>
 </ul>
 <p>An incomplete schedule is never shown as complete.</p>
 
