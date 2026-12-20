@@ -1,23 +1,24 @@
 # Student Affairs Exam Scheduler — Wiki
 
-## Paket Yapısı
-- `ess`: `Main` giriş noktası
+## Package Structure
+- `ess`: Application entry point (`Main`)
 - `ess.domain`: `Course`, `Student`, `Classroom`, `Dataset`, `ExamSession`, `Slot`, `PeriodSettings`, `Diagnostic`
 - `ess.io`: `DatasetImporter`, `ImportProblem`, `ImportResult`, `ScheduleStore`
 - `ess.se`: `SchedulingEngine`
-- `ess.ui`: `MainWindow`, `PeriodDialog`, `HelpWindow`, `help.html`
+- `ess.ui`: `MainWindow`, `PeriodDialog`, `HelpWindow` (with `help.html` under `src/main/resources`)
 
-## Girdi Dosyaları (UTF-8)
-- **Classrooms:** `Classroom_ID;Capacity` (pozitif tam sayı)
-- **Attendance Lists:** Ders kodu satırı, altında `['Std_ID_001', 'Std_ID_002']` biçiminde öğrenci listesi
-- **Optional IDs:** `sampleData_AllCourses.csv`, `sampleData_AllStudents.csv`
+## Input Files (UTF-8)
+- **Classrooms:** One classroom per line in `Classroom_ID;Capacity` format with a positive integer capacity.
+- **Attendance Lists:** A course code line followed by a student ID list in square brackets (for example, `['Std_ID_001', 'Std_ID_002']`).
+- **Optional ID Lists:** Course list and student list files (such as `sampleData_AllCourses.csv` and `sampleData_AllStudents.csv`) used for reference checks.
 
-## Çevrimdışı Kurulum ve Çalıştırma
-1. `mvn clean package` ile `target/ExamScheduler-1.0.0.jar` üretin.
-2. Yalnızca JRE 17+ kurulu hedef bilgisayarda JAR ve `run-exam-scheduler.bat` dosyasını aynı klasöre koyun.
-3. `run-exam-scheduler.bat` (veya `java -jar ExamScheduler-1.0.0.jar`) ile başlatın.
+## Offline Setup and Execution
+1. Build the executable JAR with `mvn clean package` to produce `target/ExamScheduler-1.0.0.jar`.
+2. On a target machine with only JRE 17+ installed, place the JAR and `run-exam-scheduler.bat` in the same folder.
+3. Start the application using `run-exam-scheduler.bat` or `java -jar ExamScheduler-1.0.0.jar`.
 
-## Kabul Kontrolleri
-- 10 gün × 4 slot: örnek veri seti **COMPLETE** (0 unscheduled).
-- 5 gün × 4 slot: örnek veri seti **INFEASIBLE** (unscheduled dersler listelenir).
-- Bozuk/hatalı `.ess` dosyası açılmaz; mevcut çalışma korunur.
+## Acceptance Checks
+- **10 days × 4 slots:** Sample dataset produces `COMPLETE` with 0 unscheduled courses.
+- **5 days × 4 slots:** Sample dataset produces `INFEASIBLE` and lists the unscheduled courses.
+- **Corrupted/invalid `.ess` files:** Rejected without opening, preserving the current workspace state.
+```[cite: 17, 19, 20, 21, 22, 23, 24, 25, 26, 27]
